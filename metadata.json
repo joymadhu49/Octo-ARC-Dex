@@ -1,0 +1,6 @@
+{
+  "name": "OctoArc DEX",
+  "description": "A mobile-first decentralized exchange on Arc Testnet for USDC and EURC swaps using Circle infrastructure.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

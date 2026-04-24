@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+dist-ssr/
+build/
+.vite/
+.vercel/
+
+# Environment files — NEVER commit real API keys!
+.env
+.env.local
+.env.*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# Editor
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated during local dev / deploy — machine-specific, not source
+points.json
+deployed.json
+OctoArcPool.abi.json
+graphify-out/
+
+# Old design prototype folder — not part of shipping code
+octoarc 2/
+
+# Local Claude Code settings
+.claude/
+
+# Stale notes not part of the app
+findings.txt
