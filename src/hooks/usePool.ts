@@ -1,6 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useWalletClient, useAccount, usePublicClient } from 'wagmi';
-import { parseUnits, formatUnits, Address, erc20Abi } from 'viem';
+import { parseUnits, formatUnits, Address, erc20Abi, createPublicClient, http } from 'viem';
 import { USDC_ADDRESS, EURC_ADDRESS, TOKENS, arcTestnet } from '../utils/arcConfig';
 import { usePoolStore } from '../store/usePoolStore';
 
@@ -23,9 +23,21 @@ const BPS_DENOM = 10000n;
 
 export const usePool = () => {
   const { data: walletClient } = useWalletClient();
-  const publicClient = usePublicClient();
-  const { address } = useAccount();
+  const wagmiPublicClient = usePublicClient();
+  const { address, isConnected } = useAccount();
   const addActivity = usePoolStore((s) => s.addActivity);
+
+  // Fallback publicClient so on-chain reads never depend on wagmi's init state.
+  // wagmi's usePublicClient() can return undefined during chain switches or when
+  // the user is on a non-configured chain, which made writes spuriously fail.
+  const fallbackPublicClient = useMemo(
+    () => createPublicClient({
+      chain: arcTestnet,
+      transport: http((import.meta as any).env?.VITE_ARC_RPC_URL || undefined),
+    }),
+    [],
+  );
+  const publicClient: any = wagmiPublicClient ?? fallbackPublicClient;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,9 +47,12 @@ export const usePool = () => {
   const clearError = useCallback(() => setError(null), []);
   const clearTx = useCallback(() => setTxHash(null), []);
 
-  const guard = (): string | null => {
-    if (!POOL_ADDRESS) return 'Pool not deployed. Set VITE_POOL_ADDRESS in .env (run `npm run deploy` first).';
-    if (!walletClient || !address || !publicClient) return 'Wallet not connected.';
+  // Write guard — these are the only things a signing tx actually needs.
+  const writeGuard = (): string | null => {
+    if (!POOL_ADDRESS) return 'Pool not deployed. Set VITE_POOL_ADDRESS.';
+    if (!address) return 'Wallet not connected — no address.';
+    if (!isConnected) return 'Wallet not connected — please reconnect.';
+    if (!walletClient) return 'Wallet client not ready yet. Try again in a second.';
     return null;
   };
 
@@ -58,7 +73,7 @@ export const usePool = () => {
   };
 
   const swap = async (fromToken: string, _toToken: string, amount: string, slippageBps = 50) => {
-    const err = guard(); if (err) { setError(err); return null; }
+    const err = writeGuard(); if (err) { setError(err); return null; }
     const parsed = parseFloat(amount);
     if (isNaN(parsed) || parsed <= 0) { setError('Invalid amount.'); return null; }
 
@@ -116,7 +131,7 @@ export const usePool = () => {
   };
 
   const addLiquidity = async (usdcAmount: string, eurcAmount: string) => {
-    const err = guard(); if (err) { setError(err); return null; }
+    const err = writeGuard(); if (err) { setError(err); return null; }
     const pu = parseFloat(usdcAmount), pe = parseFloat(eurcAmount);
     if (isNaN(pu) || pu <= 0 || isNaN(pe) || pe <= 0) { setError('Enter valid USDC & EURC amounts.'); return null; }
 
@@ -156,7 +171,7 @@ export const usePool = () => {
   };
 
   const removeLiquidity = async (sharesAmount: string) => {
-    const err = guard(); if (err) { setError(err); return null; }
+    const err = writeGuard(); if (err) { setError(err); return null; }
     let sharesBurn: bigint;
     try { sharesBurn = BigInt(sharesAmount); } catch { setError('Invalid shares.'); return null; }
     if (sharesBurn <= 0n) { setError('Shares must be > 0.'); return null; }
