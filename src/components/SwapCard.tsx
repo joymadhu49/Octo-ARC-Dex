@@ -7,7 +7,7 @@ import { TokenMark, Sparkline, USDCLogo, EURCLogo, fmt } from './shared';
 import { TOKENS } from '../utils/arcConfig';
 
 export const SwapCard = () => {
-  const { isConnected, balances, refetchBalances } = useWallet();
+  const { isConnected, balances, refetchBalances, isWrongNetwork, handleSwitchNetwork } = useWallet();
   const { swap, loading, error, txHash, clearError, clearTx, isDeployed, getReserves } = usePool();
   const { stats } = usePoolStore();
 
@@ -224,21 +224,27 @@ export const SwapCard = () => {
           </div>
 
           <div style={{ padding: 16, borderTop: '1px solid var(--line)' }}>
-            <button
-              className="btn-primary"
-              disabled={!isConnected || !isDeployed || !fromAmount || Number(fromAmount) <= 0 || insufficient || loading}
-              onClick={() => setConfirming(true)}
-            >
-              {!isConnected
-                ? 'Connect wallet'
-                : !isDeployed
-                ? 'Pool not deployed'
-                : insufficient
-                ? 'Insufficient balance'
-                : !fromAmount || Number(fromAmount) <= 0
-                ? 'Enter an amount'
-                : <>Review swap <ArrowRight size={14} /></>}
-            </button>
+            {isConnected && isWrongNetwork ? (
+              <button className="btn-primary accent" onClick={handleSwitchNetwork}>
+                Switch to Arc Testnet <ArrowRight size={14} />
+              </button>
+            ) : (
+              <button
+                className="btn-primary"
+                disabled={!isConnected || !isDeployed || !fromAmount || Number(fromAmount) <= 0 || insufficient || loading}
+                onClick={() => setConfirming(true)}
+              >
+                {!isConnected
+                  ? 'Connect wallet'
+                  : !isDeployed
+                  ? 'Pool not deployed'
+                  : insufficient
+                  ? 'Insufficient balance'
+                  : !fromAmount || Number(fromAmount) <= 0
+                  ? 'Enter an amount'
+                  : <>Review swap <ArrowRight size={14} /></>}
+              </button>
+            )}
             {error && (
               <p style={{ marginTop: 12, color: 'var(--red)', fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}>{error}</p>
             )}

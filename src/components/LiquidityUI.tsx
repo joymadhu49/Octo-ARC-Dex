@@ -7,7 +7,7 @@ import { TokenMark, fmt } from './shared';
 import { TOKENS } from '../utils/arcConfig';
 
 export const LiquidityUI = () => {
-  const { isConnected, balances, refetchBalances } = useWallet();
+  const { isConnected, balances, refetchBalances, isWrongNetwork, handleSwitchNetwork } = useWallet();
   const { stats, recentActivity } = usePoolStore();
   const { addLiquidity, removeLiquidity, getMyShares, getReserves, getTotalShares, loading, error, status, txHash, isDeployed } = usePool();
 
@@ -197,13 +197,19 @@ export const LiquidityUI = () => {
             )}
 
             <div style={{ padding: 16, borderTop: '1px solid var(--line)' }}>
-              <button className="btn-primary" disabled={!canProcess} onClick={handleAction}>
-                {loading && <div className="spinner" />}
-                {!isConnected ? 'Connect wallet' :
-                  !isDeployed ? 'Pool not deployed' :
-                  loading ? (status || 'Processing…') :
-                  tab === 'add' ? <>Supply liquidity <ArrowRight size={14} /></> : <>Remove liquidity <ArrowRight size={14} /></>}
-              </button>
+              {isConnected && isWrongNetwork ? (
+                <button className="btn-primary accent" onClick={handleSwitchNetwork}>
+                  Switch to Arc Testnet <ArrowRight size={14} />
+                </button>
+              ) : (
+                <button className="btn-primary" disabled={!canProcess} onClick={handleAction}>
+                  {loading && <div className="spinner" />}
+                  {!isConnected ? 'Connect wallet' :
+                    !isDeployed ? 'Pool not deployed' :
+                    loading ? (status || 'Processing…') :
+                    tab === 'add' ? <>Supply liquidity <ArrowRight size={14} /></> : <>Remove liquidity <ArrowRight size={14} /></>}
+                </button>
+              )}
               {error && <p style={{ marginTop: 12, color: 'var(--red)', fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}>{error}</p>}
               {(successTx || txHash) && (
                 <p style={{ marginTop: 12, color: 'var(--green)', fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}>

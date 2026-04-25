@@ -52,7 +52,8 @@ export const usePool = () => {
     if (!POOL_ADDRESS) return 'Pool not deployed. Set VITE_POOL_ADDRESS.';
     if (!address) return 'Wallet not connected — no address.';
     if (!isConnected) return 'Wallet not connected — please reconnect.';
-    if (!walletClient) return 'Wallet client not ready yet. Try again in a second.';
+    // walletClient is undefined when wagmi sees the wallet on a non-configured chain.
+    if (!walletClient) return 'Wrong network. Switch your wallet to Arc Testnet (5042002) and try again.';
     return null;
   };
 
