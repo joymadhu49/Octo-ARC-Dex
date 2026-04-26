@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useAccount, useConnect, useDisconnect } from 'wagmi';
-import { Wallet, Menu as MenuIcon, X } from 'lucide-react';
+import { Wallet, Menu as MenuIcon, X, AlertTriangle } from 'lucide-react';
 import { OctoArcLogo, shortAddr } from './shared';
+import { useWallet } from '../hooks/useWallet';
 
 interface NavbarProps {
   active: string;
@@ -18,6 +19,7 @@ export const Navbar = ({ active, onNav }: NavbarProps) => {
   const { address, isConnected } = useAccount();
   const { connectors, connect, isPending, error } = useConnect();
   const { disconnect } = useDisconnect();
+  const { isWrongNetwork, handleSwitchNetwork } = useWallet();
   const [picker, setPicker] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
 
@@ -61,10 +63,27 @@ export const Navbar = ({ active, onNav }: NavbarProps) => {
         </div>
 
         <div className="nav-right">
-          <div className="chain-pill hide-on-mobile">
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#ff4f1a' }} />
-            Arc Testnet
-          </div>
+          {isConnected && isWrongNetwork ? (
+            <button
+              type="button"
+              className="chain-pill chain-pill-warn"
+              onClick={handleSwitchNetwork}
+              title="Click to switch (or add) Arc Testnet to your wallet"
+            >
+              <AlertTriangle size={12} />
+              Switch to Arc
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="chain-pill hide-on-mobile"
+              onClick={handleSwitchNetwork}
+              title="Add Arc Testnet to your wallet"
+            >
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#ff4f1a' }} />
+              Arc Testnet
+            </button>
+          )}
           <button className={`connect-btn ${isConnected ? 'connected' : ''}`} onClick={handleConnect}>
             {isConnected ? (
               <>

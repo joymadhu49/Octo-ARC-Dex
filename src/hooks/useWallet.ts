@@ -38,7 +38,31 @@ export const useWallet = () => {
   }, [refetchEurc]);
 
   const isWrongNetwork = isConnected && chainId !== arcTestnet.id;
-  const handleSwitchNetwork = () => switchChain({ chainId: arcTestnet.id });
+
+  // Switch wallet to Arc Testnet. If the wallet doesn't know Arc yet, fall back
+  // to EIP-3085 wallet_addEthereumChain so the user gets the "Add network" prompt.
+  const handleSwitchNetwork = async () => {
+    try {
+      await switchChain({ chainId: arcTestnet.id });
+    } catch (e: any) {
+      const eth = (typeof window !== 'undefined') ? (window as any).ethereum : null;
+      if (!eth) return;
+      try {
+        await eth.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId: '0x' + arcTestnet.id.toString(16),
+            chainName: 'Arc Testnet',
+            nativeCurrency: { name: 'USD Coin', symbol: 'USDC', decimals: 18 },
+            rpcUrls: [...arcTestnet.rpcUrls.default.http],
+            blockExplorerUrls: ['https://testnet.arcscan.app'],
+          }],
+        });
+      } catch {}
+    }
+  };
+
+  // Auto-prompt switch on connect / wrong-network detect.
   useEffect(() => { if (isWrongNetwork) handleSwitchNetwork(); }, [isWrongNetwork]);
 
   const shortenAddress = (addr?: string) => (addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : '');

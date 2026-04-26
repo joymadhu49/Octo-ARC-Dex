@@ -8,7 +8,7 @@
 import { useEffect } from 'react';
 import { usePoolStore } from '../store/usePoolStore';
 
-const POLL_MS = 5 * 60_000; // 5 min — keeps RPC/API traffic low
+const POLL_MS = 2 * 60_000; // 2 min — pool ratio shifts after every swap
 
 export const useRealtime = () => {
   const setStats = usePoolStore((s) => s.setStats);

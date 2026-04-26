@@ -101,6 +101,19 @@ html, body {
   background: var(--paper-2); border: 1px solid var(--line);
   border-radius: 6px; color: var(--muted);
   font-family: 'JetBrains Mono', monospace; font-weight: 500;
+  cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.chain-pill:hover { background: var(--paper-3); color: var(--ink); }
+.chain-pill-warn {
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  border-color: rgba(255, 79, 26, 0.35);
+  animation: pulse-warn 1.6s ease-in-out infinite;
+}
+.chain-pill-warn:hover { background: rgba(255, 79, 26, 0.16); color: var(--accent-2); }
+@keyframes pulse-warn {
+  0%,100% { box-shadow: 0 0 0 0 rgba(255, 79, 26, 0); }
+  50%     { box-shadow: 0 0 0 4px rgba(255, 79, 26, 0.15); }
 }
 
 /* Page */
