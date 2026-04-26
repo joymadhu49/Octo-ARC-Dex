@@ -267,7 +267,7 @@ export const LiquidityUI = () => {
               </div>
               <div className="stat-chip">
                 <div className="stat-label">Ratio</div>
-                <div className="stat-value">{stats.ratio.replace('1 USDC = ', '')}</div>
+                <div className="stat-value">{poolRatio.toFixed(4)} EURC</div>
                 <div className="stat-delta" style={{ color: 'var(--muted-2)' }}>USDC → EURC</div>
               </div>
               <div className="stat-chip">

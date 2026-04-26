@@ -47,6 +47,14 @@ export const SwapCard = () => {
   const toAmount = fromAmount && !isNaN(Number(fromAmount)) ? (Number(fromAmount) * rate).toFixed(4) : '';
   const insufficient = Number(fromAmount) > Number(fromBalance);
 
+  // Pool depth on the OUT side. If user wants more than the pool can give back, block.
+  const usdcReserveFmt = Number(reserves[0]) / USDC_SCALE;
+  const eurcReserveFmt = Number(reserves[1]) / EURC_SCALE;
+  const outReserveFmt = toToken === 'USDC' ? usdcReserveFmt : eurcReserveFmt;
+  const poolEmpty = usdcReserveFmt === 0 || eurcReserveFmt === 0;
+  // x*y=k swap can never drain the out side fully. Use 99% as a safety cap.
+  const insufficientLiquidity = !poolEmpty && Number(toAmount) > 0 && Number(toAmount) >= outReserveFmt * 0.99;
+
   const flip = () => {
     setFromToken(toToken);
     setToToken(fromToken);
@@ -70,8 +78,6 @@ export const SwapCard = () => {
     return Array.from({ length: 11 }, (_, i) => base * (1 + (Math.sin(i) * 0.002)));
   }, [rate]);
 
-  const usdcReserveFmt = Number(reserves[0]) / USDC_SCALE;
-  const eurcReserveFmt = Number(reserves[1]) / EURC_SCALE;
   const depthTotal = usdcReserveFmt + eurcReserveFmt || 1;
   const usdcPct = (usdcReserveFmt / depthTotal) * 100;
   const eurcPct = (eurcReserveFmt / depthTotal) * 100;
@@ -100,7 +106,7 @@ export const SwapCard = () => {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 10, color: 'var(--muted-2)', fontFamily: 'JetBrains Mono, monospace' }}>
               <span>POOL RATIO</span>
-              <span>{stats.ratio}</span>
+              <span>1 USDC = {(eurcReserveFmt > 0 && usdcReserveFmt > 0 ? eurcReserveFmt / usdcReserveFmt : 0.95).toFixed(4)} EURC</span>
             </div>
           </div>
 
@@ -231,15 +237,19 @@ export const SwapCard = () => {
             ) : (
               <button
                 className="btn-primary"
-                disabled={!isConnected || !isDeployed || !fromAmount || Number(fromAmount) <= 0 || insufficient || loading}
+                disabled={!isConnected || !isDeployed || poolEmpty || !fromAmount || Number(fromAmount) <= 0 || insufficient || insufficientLiquidity || loading}
                 onClick={() => setConfirming(true)}
               >
                 {!isConnected
                   ? 'Connect wallet'
                   : !isDeployed
                   ? 'Pool not deployed'
+                  : poolEmpty
+                  ? 'Pool empty — add liquidity first'
                   : insufficient
                   ? 'Insufficient balance'
+                  : insufficientLiquidity
+                  ? `Insufficient pool liquidity (max ~${(outReserveFmt * 0.99).toFixed(2)} ${toToken})`
                   : !fromAmount || Number(fromAmount) <= 0
                   ? 'Enter an amount'
                   : <>Review swap <ArrowRight size={14} /></>}
