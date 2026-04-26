@@ -9,7 +9,7 @@ const POOL_ADDRESS = (env.VITE_POOL_ADDRESS || '').trim() as Address | '';
 
 // ABI for the redesigned pool: USDC is native (payable), EURC is ERC20.
 const POOL_ABI = [
-  { inputs: [{ name: 'eurcAmt', type: 'uint256' }], name: 'addLiquidity', outputs: [{ name: 'shares', type: 'uint256' }], stateMutability: 'payable', type: 'function' },
+  { inputs: [{ name: 'eurcAmtDesired', type: 'uint256' }], name: 'addLiquidity', outputs: [{ name: 'usdcUsed', type: 'uint256' }, { name: 'eurcUsed', type: 'uint256' }, { name: 'shares', type: 'uint256' }], stateMutability: 'payable', type: 'function' },
   { inputs: [{ name: 'sharesBurn', type: 'uint256' }], name: 'removeLiquidity', outputs: [{ name: 'usdcOut', type: 'uint256' }, { name: 'eurcOut', type: 'uint256' }], stateMutability: 'nonpayable', type: 'function' },
   { inputs: [{ name: 'minOut', type: 'uint256' }], name: 'swapUSDCForEURC', outputs: [{ name: 'amountOut', type: 'uint256' }], stateMutability: 'payable', type: 'function' },
   { inputs: [{ name: 'amountIn', type: 'uint256' }, { name: 'minOut', type: 'uint256' }], name: 'swapEURCForUSDC', outputs: [{ name: 'amountOut', type: 'uint256' }], stateMutability: 'nonpayable', type: 'function' },

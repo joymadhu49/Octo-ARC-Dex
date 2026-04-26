@@ -43,27 +43,61 @@ contract OctoArcPool {
 
     function _min(uint256 a, uint256 b) internal pure returns (uint256) { return a < b ? a : b; }
 
-    /// @notice Add liquidity. Send USDC as msg.value; contract pulls eurcAmt via transferFrom.
-    function addLiquidity(uint256 eurcAmt) external payable returns (uint256 shares) {
-        uint256 usdcAmt = msg.value;
-        require(usdcAmt > 0 && eurcAmt > 0, "amounts");
+    /// @notice Add liquidity. Send USDC as msg.value (max desired); pass eurcAmtDesired (max).
+    /// @dev    For non-empty pools, the smaller side determines the actual amounts used.
+    ///         Excess of the over-supplied side is refunded to the caller — pool ratio never
+    ///         drifts because of uneven adds.
+    /// @return usdcUsed actual USDC pulled into the pool
+    /// @return eurcUsed actual EURC pulled into the pool
+    /// @return shares   LP shares minted to the caller
+    function addLiquidity(uint256 eurcAmtDesired) external payable returns (
+        uint256 usdcUsed,
+        uint256 eurcUsed,
+        uint256 shares
+    ) {
+        uint256 usdcAmtDesired = msg.value;
+        require(usdcAmtDesired > 0 && eurcAmtDesired > 0, "amounts");
 
         if (totalShares == 0) {
-            shares = _sqrt(usdcAmt * eurcAmt);
+            usdcUsed = usdcAmtDesired;
+            eurcUsed = eurcAmtDesired;
+            shares = _sqrt(usdcUsed * eurcUsed);
         } else {
-            shares = _min((usdcAmt * totalShares) / usdcReserve, (eurcAmt * totalShares) / eurcReserve);
+            // Compute optimal eurc for given usdc; if it fits, use full usdc + optimal eurc.
+            // Otherwise compute optimal usdc for given eurc.
+            uint256 eurcOptimal = (usdcAmtDesired * eurcReserve) / usdcReserve;
+            if (eurcOptimal <= eurcAmtDesired) {
+                usdcUsed = usdcAmtDesired;
+                eurcUsed = eurcOptimal;
+            } else {
+                uint256 usdcOptimal = (eurcAmtDesired * usdcReserve) / eurcReserve;
+                require(usdcOptimal <= usdcAmtDesired, "math");
+                usdcUsed = usdcOptimal;
+                eurcUsed = eurcAmtDesired;
+            }
+            shares = _min(
+                (usdcUsed * totalShares) / usdcReserve,
+                (eurcUsed * totalShares) / eurcReserve
+            );
         }
         require(shares > 0, "shares=0");
 
-        require(IERC20(eurc).transferFrom(msg.sender, address(this), eurcAmt), "eurc xfer");
+        require(IERC20(eurc).transferFrom(msg.sender, address(this), eurcUsed), "eurc xfer");
 
-        usdcReserve += usdcAmt;
-        eurcReserve += eurcAmt;
+        // Refund the unused USDC the caller sent as msg.value.
+        uint256 usdcRefund = usdcAmtDesired - usdcUsed;
+        if (usdcRefund > 0) {
+            (bool refundOk, ) = payable(msg.sender).call{value: usdcRefund}("");
+            require(refundOk, "refund");
+        }
+
+        usdcReserve += usdcUsed;
+        eurcReserve += eurcUsed;
         if (sharesOf[msg.sender] == 0) firstAddAt[msg.sender] = block.timestamp;
         sharesOf[msg.sender] += shares;
         totalShares += shares;
 
-        emit LiquidityAdded(msg.sender, usdcAmt, eurcAmt, shares, block.timestamp);
+        emit LiquidityAdded(msg.sender, usdcUsed, eurcUsed, shares, block.timestamp);
     }
 
     function removeLiquidity(uint256 sharesBurn) external returns (uint256 usdcOut, uint256 eurcOut) {
