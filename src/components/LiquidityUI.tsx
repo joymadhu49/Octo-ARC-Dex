@@ -39,9 +39,8 @@ export const LiquidityUI = () => {
   const eurcReserveFmt = Number(reserves[1]) / EURC_SCALE;
 
   // eurc per 1 usdc — uses human-scaled numbers, not raw bigints
-  const poolRatio = (usdcReserveFmt > 0 && eurcReserveFmt > 0)
-    ? (eurcReserveFmt / usdcReserveFmt)
-    : 0.95;
+  // Fixed-rate pool — contract enforces 1 USDC = 0.95 EURC.
+  const poolRatio = 0.95;
 
   const onUsdcChange = (v: string) => {
     setUsdc(v);
@@ -91,13 +90,14 @@ export const LiquidityUI = () => {
     : '0';
 
   // For non-empty pools, the contract burns the excess of whichever side is over-supplied.
-  // Block adds where the user's USDC:EURC ratio differs from the pool's by > 1%.
-  const poolHasReserves = usdcReserveFmt > 0 && eurcReserveFmt > 0;
+  // Fixed-rate pool: any LP must match 1 USDC = 0.95 EURC. Contract refunds
+  // excess USDC anyway, but block obvious mismatches client-side for clarity.
+  const poolHasReserves = usdcReserveFmt > 0 || eurcReserveFmt > 0;
   const userRatio = (Number(usdc) > 0 && Number(eurc) > 0) ? (Number(eurc) / Number(usdc)) : 0;
-  const ratioDriftPct = poolHasReserves && userRatio > 0
+  const ratioDriftPct = userRatio > 0
     ? Math.abs(userRatio - poolRatio) / poolRatio * 100
     : 0;
-  const ratioMismatch = poolHasReserves && userRatio > 0 && ratioDriftPct > 1;
+  const ratioMismatch = userRatio > 0 && ratioDriftPct > 1;
 
   const usdcInsufficient = Number(usdc) > Number(balances.USDC);
   const eurcInsufficient = Number(eurc) > Number(balances.EURC);

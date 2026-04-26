@@ -19,7 +19,7 @@ export const useWallet = () => {
   const refetchEurc = useCallback(async () => {
     if (!address || !publicClient) { setEurcBal(0n); return; }
     try {
-      const bal = (await publicClient.readContract({
+      const bal = (await (publicClient as any).readContract({
         address: EURC_ADDRESS as `0x${string}`,
         abi: erc20Abi,
         functionName: 'balanceOf',

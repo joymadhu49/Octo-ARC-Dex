@@ -129,7 +129,11 @@ export const Leaderboard = ({ open, onClose }: Props) => {
           </span>
         </div>
 
-        {rows.length === 0 ? (
+        {loading && rows.length === 0 ? (
+          <div style={{ padding: '48px 18px', textAlign: 'center', color: 'var(--muted)', fontSize: 13, fontFamily: 'JetBrains Mono, monospace' }}>
+            Loading leaderboard…
+          </div>
+        ) : rows.length === 0 ? (
           <div style={{ padding: '48px 18px', textAlign: 'center', color: 'var(--muted)', fontSize: 13, fontFamily: 'JetBrains Mono, monospace' }}>
             No LPs yet. Be the first to add liquidity — you'll claim rank #1.
           </div>

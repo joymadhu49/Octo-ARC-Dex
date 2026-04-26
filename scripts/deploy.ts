@@ -46,10 +46,11 @@ async function main() {
   console.log('Deploying from:', account.address);
   console.log('EURC:', eurc, '(USDC is the native gas coin on Arc — no address needed)');
 
-  const hash = await wallet.deployContract({
+  const hash = await (wallet as any).deployContract({
     abi: artifact.abi,
     bytecode: ('0x' + artifact.evm.bytecode.object) as `0x${string}`,
     args: [eurc],
+    chain: arcTestnet,
   });
   console.log('Tx:', hash);
   const receipt = await pub.waitForTransactionReceipt({ hash });

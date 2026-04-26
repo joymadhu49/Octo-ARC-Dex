@@ -34,14 +34,12 @@ export const SwapCard = () => {
   const USDC_SCALE = 10 ** TOKENS.USDC.decimals;
   const EURC_SCALE = 10 ** TOKENS.EURC.decimals;
 
-  // Derive rate from reserves, normalizing per-token decimals
-  const rate = useMemo(() => {
-    const [u, e] = reserves;
-    if (u === 0n || e === 0n) return fromToken === 'USDC' ? 0.95 : 1 / 0.95;
-    const uN = Number(u) / USDC_SCALE;
-    const eN = Number(e) / EURC_SCALE;
-    return fromToken === 'USDC' ? eN / uN : uN / eN;
-  }, [reserves, fromToken]);
+  // Fixed-rate pool: contract enforces 1 USDC = 0.95 EURC. No drift, ever.
+  const POOL_RATE = 0.95;
+  const rate = useMemo(
+    () => (fromToken === 'USDC' ? POOL_RATE : 1 / POOL_RATE),
+    [fromToken],
+  );
 
   const fromBalance = (balances as any)[fromToken] || '0';
   const toAmount = fromAmount && !isNaN(Number(fromAmount)) ? (Number(fromAmount) * rate).toFixed(4) : '';
@@ -106,7 +104,7 @@ export const SwapCard = () => {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 10, color: 'var(--muted-2)', fontFamily: 'JetBrains Mono, monospace' }}>
               <span>POOL RATIO</span>
-              <span>1 USDC = {(eurcReserveFmt > 0 && usdcReserveFmt > 0 ? eurcReserveFmt / usdcReserveFmt : 0.95).toFixed(4)} EURC</span>
+              <span>1 USDC = 0.9500 EURC</span>
             </div>
           </div>
 

@@ -7,24 +7,29 @@ interface IERC20 {
     function balanceOf(address) external view returns (uint256);
 }
 
-/// @title OctoArcPool — zero-fee USDC/EURC AMM on Arc Testnet
-/// @notice USDC is Arc's NATIVE gas coin (sent via msg.value). EURC is a standard ERC20.
-///         LP shares are tracked internally (no ERC20 token is minted).
+/// @title OctoArcPool — FIXED-RATE USDC/EURC pool on Arc Testnet
+/// @notice Price is constant: 1 USDC = 0.95 EURC. Swaps consume inventory at this
+///         fixed rate; no x*y=k drift. Pool reserves shift as swaps net out, but
+///         displayed price never moves. Treasury or LPs rebalance over time.
+///         USDC = native (18 decimals via msg.value); EURC = ERC-20 (6 decimals).
 contract OctoArcPool {
     address public immutable eurc;
-    address public constant USDC_SENTINEL = address(0); // native; no ERC20 contract to reference
 
-    uint256 public usdcReserve;   // in native wei (18 decimals on Arc)
-    uint256 public eurcReserve;   // EURC ERC20 units
-    uint256 public totalShares;
+    // Fixed rate: 1 USDC = 0.95 EURC. Decimal scale: USDC has 18 (native wei),
+    // EURC has 6, so EURC = USDC * 95 / 100 / 1e12.
+    uint256 public constant RATE_NUM = 95;
+    uint256 public constant RATE_DEN = 100;
+    uint256 public constant DECIMAL_DIFF = 1e12; // 10^(18-6)
+
+    uint256 public usdcReserve;   // 18-decimal native wei
+    uint256 public eurcReserve;   // 6-decimal EURC base units
+    uint256 public totalShares;   // 18-decimal-scaled (= USDC contributed by LP)
 
     mapping(address => uint256) public sharesOf;
-    /// @notice timestamp of the user's current liquidity streak (0 once shares hit 0)
     mapping(address => uint256) public firstAddAt;
 
     event LiquidityAdded(address indexed user, uint256 usdcAmt, uint256 eurcAmt, uint256 sharesMinted, uint256 timestamp);
     event LiquidityRemoved(address indexed user, uint256 usdcAmt, uint256 eurcAmt, uint256 sharesBurned, uint256 timestamp);
-    /// @param usdcIn true → user sent USDC (native), received EURC; false → user sent EURC, received USDC
     event Swap(address indexed user, bool indexed usdcIn, uint256 amountIn, uint256 amountOut, uint256 timestamp);
 
     constructor(address _eurc) {
@@ -32,24 +37,55 @@ contract OctoArcPool {
         eurc = _eurc;
     }
 
-    receive() external payable {} // allow direct sends; reserves updated only via addLiquidity/swap
+    receive() external payable {}
 
-    function _sqrt(uint256 x) internal pure returns (uint256 y) {
-        if (x == 0) return 0;
-        uint256 z = (x + 1) / 2;
-        y = x;
-        while (z < y) { y = z; z = (x / z + z) / 2; }
+    // ── Quoting (constant rate) ──────────────────────────────────────────────
+
+    function quoteUsdcToEurc(uint256 usdcIn) public pure returns (uint256) {
+        return (usdcIn * RATE_NUM) / (RATE_DEN * DECIMAL_DIFF);
     }
 
-    function _min(uint256 a, uint256 b) internal pure returns (uint256) { return a < b ? a : b; }
+    function quoteEurcToUsdc(uint256 eurcIn) public pure returns (uint256) {
+        return (eurcIn * RATE_DEN * DECIMAL_DIFF) / RATE_NUM;
+    }
 
-    /// @notice Add liquidity. Send USDC as msg.value (max desired); pass eurcAmtDesired (max).
-    /// @dev    For non-empty pools, the smaller side determines the actual amounts used.
-    ///         Excess of the over-supplied side is refunded to the caller — pool ratio never
-    ///         drifts because of uneven adds.
-    /// @return usdcUsed actual USDC pulled into the pool
-    /// @return eurcUsed actual EURC pulled into the pool
-    /// @return shares   LP shares minted to the caller
+    /// @notice Same shape as the previous AMM's quote() so the frontend ABI
+    ///         doesn't have to change shape: bool usdcIn, uint256 amountIn.
+    function quote(bool usdcIn, uint256 amountIn) public pure returns (uint256) {
+        return usdcIn ? quoteUsdcToEurc(amountIn) : quoteEurcToUsdc(amountIn);
+    }
+
+    // ── Swaps ───────────────────────────────────────────────────────────────
+
+    function swapUSDCForEURC(uint256 minOut) external payable returns (uint256 amountOut) {
+        require(msg.value > 0, "amount");
+        amountOut = quoteUsdcToEurc(msg.value);
+        require(amountOut >= minOut, "slippage");
+        require(amountOut <= eurcReserve, "insufficient EURC liquidity");
+        usdcReserve += msg.value;
+        eurcReserve -= amountOut;
+        require(IERC20(eurc).transfer(msg.sender, amountOut), "eurc out");
+        emit Swap(msg.sender, true, msg.value, amountOut, block.timestamp);
+    }
+
+    function swapEURCForUSDC(uint256 amountIn, uint256 minOut) external returns (uint256 amountOut) {
+        require(amountIn > 0, "amount");
+        amountOut = quoteEurcToUsdc(amountIn);
+        require(amountOut >= minOut, "slippage");
+        require(amountOut <= usdcReserve, "insufficient USDC liquidity");
+        require(IERC20(eurc).transferFrom(msg.sender, address(this), amountIn), "eurc in");
+        eurcReserve += amountIn;
+        usdcReserve -= amountOut;
+        (bool ok, ) = payable(msg.sender).call{value: amountOut}("");
+        require(ok, "usdc out");
+        emit Swap(msg.sender, false, amountIn, amountOut, block.timestamp);
+    }
+
+    // ── Liquidity ───────────────────────────────────────────────────────────
+
+    /// @notice Adds liquidity at the fixed rate. Caller passes max-desired USDC
+    ///         (msg.value) and max-desired EURC; contract pulls whichever side
+    ///         is the smaller match and refunds the excess USDC.
     function addLiquidity(uint256 eurcAmtDesired) external payable returns (
         uint256 usdcUsed,
         uint256 eurcUsed,
@@ -58,37 +94,25 @@ contract OctoArcPool {
         uint256 usdcAmtDesired = msg.value;
         require(usdcAmtDesired > 0 && eurcAmtDesired > 0, "amounts");
 
-        if (totalShares == 0) {
+        uint256 eurcAtRate = quoteUsdcToEurc(usdcAmtDesired);
+        if (eurcAtRate <= eurcAmtDesired) {
             usdcUsed = usdcAmtDesired;
-            eurcUsed = eurcAmtDesired;
-            shares = _sqrt(usdcUsed * eurcUsed);
+            eurcUsed = eurcAtRate;
         } else {
-            // Compute optimal eurc for given usdc; if it fits, use full usdc + optimal eurc.
-            // Otherwise compute optimal usdc for given eurc.
-            uint256 eurcOptimal = (usdcAmtDesired * eurcReserve) / usdcReserve;
-            if (eurcOptimal <= eurcAmtDesired) {
-                usdcUsed = usdcAmtDesired;
-                eurcUsed = eurcOptimal;
-            } else {
-                uint256 usdcOptimal = (eurcAmtDesired * usdcReserve) / eurcReserve;
-                require(usdcOptimal <= usdcAmtDesired, "math");
-                usdcUsed = usdcOptimal;
-                eurcUsed = eurcAmtDesired;
-            }
-            shares = _min(
-                (usdcUsed * totalShares) / usdcReserve,
-                (eurcUsed * totalShares) / eurcReserve
-            );
+            usdcUsed = quoteEurcToUsdc(eurcAmtDesired);
+            require(usdcUsed <= usdcAmtDesired, "math");
+            eurcUsed = eurcAmtDesired;
         }
+        // Shares = USDC value contributed (18-decimal). Simple, monotonic.
+        shares = usdcUsed;
         require(shares > 0, "shares=0");
 
         require(IERC20(eurc).transferFrom(msg.sender, address(this), eurcUsed), "eurc xfer");
 
-        // Refund the unused USDC the caller sent as msg.value.
-        uint256 usdcRefund = usdcAmtDesired - usdcUsed;
-        if (usdcRefund > 0) {
-            (bool refundOk, ) = payable(msg.sender).call{value: usdcRefund}("");
-            require(refundOk, "refund");
+        uint256 refund = usdcAmtDesired - usdcUsed;
+        if (refund > 0) {
+            (bool ok, ) = payable(msg.sender).call{value: refund}("");
+            require(ok, "refund");
         }
 
         usdcReserve += usdcUsed;
@@ -100,55 +124,22 @@ contract OctoArcPool {
         emit LiquidityAdded(msg.sender, usdcUsed, eurcUsed, shares, block.timestamp);
     }
 
+    /// @notice Burns shares for pro-rata of CURRENT reserves. After many swaps
+    ///         the pool's USDC:EURC composition will diverge from the rate, so
+    ///         LPs receive whatever inventory is currently in the pool.
     function removeLiquidity(uint256 sharesBurn) external returns (uint256 usdcOut, uint256 eurcOut) {
         require(sharesBurn > 0 && sharesBurn <= sharesOf[msg.sender], "shares");
         usdcOut = (sharesBurn * usdcReserve) / totalShares;
         eurcOut = (sharesBurn * eurcReserve) / totalShares;
-
         sharesOf[msg.sender] -= sharesBurn;
         totalShares -= sharesBurn;
         usdcReserve -= usdcOut;
         eurcReserve -= eurcOut;
         if (sharesOf[msg.sender] == 0) firstAddAt[msg.sender] = 0;
-
         require(IERC20(eurc).transfer(msg.sender, eurcOut), "eurc xfer");
         (bool ok, ) = payable(msg.sender).call{value: usdcOut}("");
         require(ok, "usdc xfer");
-
         emit LiquidityRemoved(msg.sender, usdcOut, eurcOut, sharesBurn, block.timestamp);
-    }
-
-    /// @dev Quote — view helper. For USDC-in pass amountIn via the argument.
-    function quote(bool usdcIn, uint256 amountIn) public view returns (uint256 amountOut) {
-        (uint256 inR, uint256 outR) = usdcIn ? (usdcReserve, eurcReserve) : (eurcReserve, usdcReserve);
-        require(inR > 0 && outR > 0, "empty");
-        // x*y=k, zero fee: dy = y*dx/(x+dx)
-        amountOut = (outR * amountIn) / (inR + amountIn);
-    }
-
-    /// @notice Swap USDC (native) → EURC. Send USDC as msg.value.
-    function swapUSDCForEURC(uint256 minOut) external payable returns (uint256 amountOut) {
-        uint256 amountIn = msg.value;
-        require(amountIn > 0, "amount");
-        amountOut = quote(true, amountIn);
-        require(amountOut >= minOut, "slippage");
-        usdcReserve += amountIn;
-        eurcReserve -= amountOut;
-        require(IERC20(eurc).transfer(msg.sender, amountOut), "eurc out");
-        emit Swap(msg.sender, true, amountIn, amountOut, block.timestamp);
-    }
-
-    /// @notice Swap EURC → USDC (native). Approve first.
-    function swapEURCForUSDC(uint256 amountIn, uint256 minOut) external returns (uint256 amountOut) {
-        require(amountIn > 0, "amount");
-        amountOut = quote(false, amountIn);
-        require(amountOut >= minOut, "slippage");
-        require(IERC20(eurc).transferFrom(msg.sender, address(this), amountIn), "eurc in");
-        eurcReserve += amountIn;
-        usdcReserve -= amountOut;
-        (bool ok, ) = payable(msg.sender).call{value: amountOut}("");
-        require(ok, "usdc out");
-        emit Swap(msg.sender, false, amountIn, amountOut, block.timestamp);
     }
 
     function getReserves() external view returns (uint256, uint256) {
