@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getUser } from '../../lib/pointsEngine';
+import { getUser } from '../../lib/pointsEngine.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const addr = (req.query.address as string) || '';

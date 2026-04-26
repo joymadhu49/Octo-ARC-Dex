@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getLeaderboard } from '../lib/pointsEngine';
+import { getLeaderboard } from '../lib/pointsEngine.js';
 
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
   try {

@@ -16,8 +16,8 @@
  *   user:{addr}                     → { shares, firstAddAt, lastAccrualAt, points, totalDaysActive }
  */
 import { parseAbiItem, formatUnits, type Log } from 'viem';
-import { publicClient, POOL_ADDRESS, USDC_DECIMALS, ZERO_ADDRESS } from './chain';
-import { getKV, type KV } from './kv';
+import { publicClient, POOL_ADDRESS, USDC_DECIMALS, ZERO_ADDRESS } from './chain.js';
+import { getKV, type KV } from './kv.js';
 
 export interface UserState {
   shares: string;          // bigint as string (KV is JSON-safe)

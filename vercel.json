@@ -7,8 +7,5 @@
     "api/**/*.ts": {
       "maxDuration": 30
     }
-  },
-  "rewrites": [
-    { "source": "/api/points/:address", "destination": "/api/points/[address]" }
-  ]
+  }
 }
