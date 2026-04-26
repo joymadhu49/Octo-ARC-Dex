@@ -90,8 +90,23 @@ export const LiquidityUI = () => {
     ? (Number(myShares) / 1e18).toLocaleString('en-US', { maximumFractionDigits: 4 })
     : '0';
 
-  const canProcess = isConnected && isDeployed &&
-    (tab === 'add' ? (!!usdc && !!eurc && !loading) : (!!sharesInput && myShares > 0n && !loading));
+  // For non-empty pools, the contract burns the excess of whichever side is over-supplied.
+  // Block adds where the user's USDC:EURC ratio differs from the pool's by > 1%.
+  const poolHasReserves = usdcReserveFmt > 0 && eurcReserveFmt > 0;
+  const userRatio = (Number(usdc) > 0 && Number(eurc) > 0) ? (Number(eurc) / Number(usdc)) : 0;
+  const ratioDriftPct = poolHasReserves && userRatio > 0
+    ? Math.abs(userRatio - poolRatio) / poolRatio * 100
+    : 0;
+  const ratioMismatch = poolHasReserves && userRatio > 0 && ratioDriftPct > 1;
+
+  const usdcInsufficient = Number(usdc) > Number(balances.USDC);
+  const eurcInsufficient = Number(eurc) > Number(balances.EURC);
+  const balanceInsufficient = tab === 'add' && (usdcInsufficient || eurcInsufficient);
+
+  const canProcess = isConnected && isDeployed && !loading &&
+    (tab === 'add'
+      ? (!!usdc && !!eurc && !ratioMismatch && !balanceInsufficient)
+      : (!!sharesInput && myShares > 0n));
 
   const activityRows = recentActivity.slice(0, 10);
 
@@ -207,8 +222,15 @@ export const LiquidityUI = () => {
                   {!isConnected ? 'Connect wallet' :
                     !isDeployed ? 'Pool not deployed' :
                     loading ? (status || 'Processing…') :
+                    tab === 'add' && balanceInsufficient ? `Insufficient ${usdcInsufficient ? 'USDC' : 'EURC'} balance` :
+                    tab === 'add' && ratioMismatch ? `Match pool ratio (off by ${ratioDriftPct.toFixed(1)}%)` :
                     tab === 'add' ? <>Supply liquidity <ArrowRight size={14} /></> : <>Remove liquidity <ArrowRight size={14} /></>}
                 </button>
+              )}
+              {tab === 'add' && poolHasReserves && (
+                <p style={{ marginTop: 10, fontSize: 11, color: 'var(--muted-2)', fontFamily: 'JetBrains Mono, monospace' }}>
+                  Pool ratio: 1 USDC = {poolRatio.toFixed(4)} EURC. Inputs auto-match — change one and the other follows.
+                </p>
               )}
               {error && <p style={{ marginTop: 12, color: 'var(--red)', fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}>{error}</p>}
               {(successTx || txHash) && (
